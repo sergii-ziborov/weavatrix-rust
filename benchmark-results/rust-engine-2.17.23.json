@@ -1,0 +1,68 @@
+{
+  "engine_version": "2.17.23",
+  "profile": "release",
+  "repositories": [
+    {
+      "cold_build_ms": {
+        "max": 34.029625,
+        "median": 22.901042,
+        "min": 22.861375
+      },
+      "collections": null,
+      "edges": 3421,
+      "endpoints": null,
+      "evidence": {
+        "parsed": 2368,
+        "resolved": 1053
+      },
+      "files": 236,
+      "hot_graph_stats_us": 596.521,
+      "literal_search_ms": 3.1087666,
+      "node_kinds": {
+        "agent.mcp_config": 2,
+        "agent.mcp_server": 2,
+        "agent.plugin": 5,
+        "agent.skill": 2,
+        "binding": 18,
+        "constant": 150,
+        "enum": 2,
+        "file": 236,
+        "function": 296,
+        "heading": 774,
+        "mermaid.diagram": 1,
+        "mermaid.element": 7,
+        "mermaid.meta": 11,
+        "method": 115,
+        "module": 24,
+        "package": 22,
+        "repository": 1,
+        "struct": 28,
+        "trait": 3,
+        "type_alias": 1,
+        "unknown": 62,
+        "variable": 2
+      },
+      "nodes": 1764,
+      "queues": null,
+      "relations": {
+        "calls": 640,
+        "configures": 60,
+        "contains": 1659,
+        "declared_architecture": 6,
+        "declares": 15,
+        "implements": 16,
+        "imports": 477,
+        "method": 115,
+        "re_exports": 22,
+        "references": 411
+      },
+      "repository": "fixture",
+      "revision": "3a10a19cb0d91933ca59135fd95fef2a3be05baa",
+      "tables": null,
+      "topics": null,
+      "unchanged_refresh_ms": 6.186194666666666
+    }
+  ],
+  "samples": 3,
+  "schema": "weavatrix.repository-benchmark.v1"
+}

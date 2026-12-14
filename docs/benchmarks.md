@@ -1,9 +1,34 @@
 ﻿# Benchmark report
 
-The latest working-tree measurements are in the 2.16.x competitor round
-below. Historical product, component, and in-process graph measurements
-remain after it so changes in methodology stay visible rather than silently
-replacing old numbers.
+## Engine 2.17.23 on the Weavatrix host · 2026-12-14
+
+The release build of [the engine at 9e429d4](https://github.com/sergii-ziborov/weavatrix-rust/commit/9e429d4)
+indexed [the host at 3a10a19](https://github.com/sergii-ziborov/weavatrix/tree/3a10a19).
+It reported 236 files, 1,764 nodes and 3,421 edges. The run used an Apple M4,
+24 GiB RAM, macOS 27.2 arm64, Rust 1.99.0 and the default features.
+
+| In-process measurement | Calls | Result |
+| --- | ---: | ---: |
+| New graph, median | 3 | 22.901 ms |
+| `graph_stats`, mean | 1,000 | 596.521 µs |
+| Unchanged refresh, mean | 3 | 6.186 ms |
+| Literal search for `TODO`, up to 100 results, mean | 5 | 3.109 ms |
+
+Each build opened a new engine in one process with the OS file cache intact.
+Subsequent calls used the final graph. These measurements exclude MCP startup
+and transport. The installed MCP 1.17.20 uses engine 2.17.18, so its timings
+cannot isolate protocol overhead. [Raw engine results](../benchmark-results/rust-engine-2.17.23.json).
+
+To rerun from the engine checkout, use the same fixture revision.
+
+```sh
+bench=$(mktemp -d)
+git clone -q https://github.com/sergii-ziborov/weavatrix.git "$bench/fixture"
+git -C "$bench/fixture" checkout -q --detach 3a10a19cb0d91933ca59135fd95fef2a3be05baa
+cargo bench --locked --bench repository_suite -- "$bench/fixture"
+```
+
+The earlier competitor comparisons below retain their original versions and inputs.
 
 ## 2.16.x working-tree competitor round
 
