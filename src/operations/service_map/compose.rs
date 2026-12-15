@@ -44,7 +44,6 @@ fn add_file(
     let mut ids = BTreeMap::new();
     for (key, service) in services {
         let Some(name) = key.as_str() else { continue };
-        let id = format!("compose:{repository}:{path}:{name}");
         let image = service["image"].as_str().unwrap_or_default();
         let scope = build_scope(states, repository, path, service);
         let site = Site {
@@ -52,6 +51,17 @@ fn add_file(
             file: path.into(),
             line: key_line(text, name),
         };
+        if let Some(root) = scope.as_ref().filter(|scope| scope.directory.is_empty())
+            && let Some(node) = diagram.nodes.get_mut(root.repository)
+            && node.title == name
+            && node.site.is_none()
+        {
+            node.kind = image_kind(image).into();
+            node.site = Some(site.clone());
+            ids.insert(name, (node.id.clone(), site));
+            continue;
+        }
+        let id = format!("compose:{repository}:{path}:{name}");
         diagram.nodes.push(DiagramNode {
             id: id.clone(),
             title: name.into(),
@@ -93,6 +103,7 @@ fn add_file(
             .iter()
             .find(|node| &node.id == from)
             .and_then(|node| node.scope.as_ref())
+            && *from != repository_id(scope.repository)
         {
             diagram.links.push(DiagramLink::new(
                 from.clone(),
