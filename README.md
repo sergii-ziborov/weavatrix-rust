@@ -104,6 +104,14 @@ counter-evidence, unknowns, and a `SUPPORTED`, `CANDIDATE`, `CONTRADICTED`, or
 used as evidence of the actual architecture. Rust `impl Trait for Type` provides
 an explicit typed implementation signal for onion and ports-and-adapters
 hypotheses; an inherent `impl Type` does not.
+
+The Rust library also exposes `operations::service_map::workspace_map` for
+diagram clients. It projects local repository snapshots, Compose and Kubernetes
+declarations, HTTP route matches, and typed GraphQL/gRPC contracts into nodes
+and links with file and line evidence. Shared protobuf declarations use an
+undirected link. `module_map` applies the same diagram shape inside a selected
+repository directory.
+
 Its default `detail: "summary"` is a bounded orientation view: complete graph
 totals, representative components, dominant coupling, and clearly labeled
 cycle candidates with readable paths. Use `detail: "full"` for the evidence

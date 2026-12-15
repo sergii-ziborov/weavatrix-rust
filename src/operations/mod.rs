@@ -21,6 +21,7 @@ mod perf;
 mod semantic;
 #[cfg(feature = "semantic")]
 mod semantic_query;
+pub mod service_map;
 mod source;
 mod syntax;
 mod token_budget;

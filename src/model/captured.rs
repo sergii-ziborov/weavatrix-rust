@@ -248,7 +248,14 @@ fn should_capture_scanned(path: &str) -> bool {
         || path.starts_with("tests/architecture/")
         || matches!(
             name,
-            "rustfmt.toml" | ".rustfmt.toml" | "clippy.toml" | ".clippy.toml"
+            "rustfmt.toml"
+                | ".rustfmt.toml"
+                | "clippy.toml"
+                | ".clippy.toml"
+                | "compose.yml"
+                | "compose.yaml"
+                | "docker-compose.yml"
+                | "docker-compose.yaml"
         )
 }
 
