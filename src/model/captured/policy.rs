@@ -115,3 +115,17 @@ pub(crate) fn is_compose(path: &str) -> bool {
         "compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml"
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scanned_capture_policy_includes_p2_inputs_and_verifier_sources() {
+        assert!(should_capture_scanned("packages/a/Cargo.toml"));
+        assert!(should_capture_scanned("packages/a/tsconfig.build.json"));
+        assert!(should_capture_scanned(".github/workflows/ci.yml"));
+        assert!(should_capture_scanned("src/lib.rs"));
+        assert!(!should_capture_scanned("src/app.js"));
+    }
+}
