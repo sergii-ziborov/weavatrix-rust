@@ -22,7 +22,7 @@ pub struct Diagram {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Scope {
     pub repository: usize,
-    /// A slash-separated path relative to the analyzed repository.
+    /// A slash-separated directory or source file relative to the repository.
     pub directory: String,
 }
 
@@ -251,6 +251,34 @@ mod tests {
                     && edge.to == "service/src/data"
                     && edge.label == "imports")
         );
+        let file = module_map(
+            engine.state().snapshot(),
+            &Scope {
+                repository: 0,
+                directory: "service/src/http/server.ts".into(),
+            },
+        );
+        assert!(file.nodes.iter().any(|node| node.title == "handler"));
+        assert!(file.links.iter().any(|edge| edge.label == "calls"));
+    }
+
+    #[test]
+    fn shared_grpc_schemas_do_not_imply_call_direction() {
+        let fixture = Fixture::new();
+        let proto = "syntax = \"proto3\";\npackage shop;\nservice Inventory { rpc Get(Request) returns (Reply); }\nmessage Request {}\nmessage Reply {}\n";
+        fixture.write("producer/service.proto", proto);
+        fixture.write("consumer/service.proto", proto);
+        let producer = Weavatrix::open(fixture.0.join("producer")).unwrap();
+        let consumer = Weavatrix::open(fixture.0.join("consumer")).unwrap();
+        let map = workspace_map(&[producer.state(), consumer.state()]);
+        let links = map
+            .links
+            .iter()
+            .filter(|edge| edge.basis == Basis::Contract)
+            .collect::<Vec<_>>();
+        assert_eq!(links.len(), 1);
+        assert!(!links[0].directed);
+        assert_eq!(links[0].sites.len(), 2);
     }
 
     #[cfg(feature = "search")]

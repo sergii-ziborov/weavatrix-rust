@@ -1,11 +1,20 @@
 use super::{Basis, Diagram, DiagramLink, DiagramNode, Scope, Site};
 use crate::{EdgeKind, EvidenceKind, NodeKind, Snapshot, operations::node_path};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod symbols;
 
 /// Groups files one level below a repository-relative directory. Opening
 /// a module node produces the same projection at the next level.
 #[must_use]
 pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
+    if snapshot
+        .nodes
+        .iter()
+        .any(|node| node.kind == NodeKind::File && node.label == scope.directory)
+    {
+        return symbols::file_map(snapshot, scope);
+    }
     let mut diagram = Diagram::default();
     let prefix = if scope.directory.is_empty() {
         String::new()
@@ -14,6 +23,12 @@ pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
     };
     let mut nodes = BTreeMap::<String, DiagramNode>::new();
     let mut buckets = BTreeMap::new();
+    let files_with_symbols = snapshot
+        .nodes
+        .iter()
+        .filter(|node| symbols::meaningful(node))
+        .filter_map(node_path)
+        .collect::<BTreeSet<_>>();
     for node in &snapshot.nodes {
         let Some(path) = node_path(node) else {
             continue;
@@ -54,7 +69,7 @@ pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
             title: name.into(),
             kind: if is_directory { "module" } else { "file" }.into(),
             subtitle: id.clone(),
-            scope: is_directory.then(|| Scope {
+            scope: (is_directory || files_with_symbols.contains(path)).then(|| Scope {
                 repository: scope.repository,
                 directory: id.clone(),
             }),
@@ -70,7 +85,7 @@ pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
             bucket.weight += 1;
         }
     }
-    for bucket in nodes.values_mut().filter(|node| node.scope.is_some()) {
+    for bucket in nodes.values_mut().filter(|node| node.kind == "module") {
         bucket.subtitle = format!("{} indexed files", bucket.weight);
     }
     let mut edges = BTreeMap::<_, DiagramLink>::new();
