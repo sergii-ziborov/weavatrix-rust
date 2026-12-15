@@ -1,7 +1,8 @@
 use super::{Basis, Diagram, DiagramLink, Site, repository_id};
-use crate::{NodeKind, RepositoryState, operations::transport_contracts::typed_api_contracts};
+use crate::{engine::RepositoryState, operations::transport_contracts::typed_api_contracts};
 use blazingly_json::{Value, json};
 use std::collections::BTreeSet;
+use weavatrix_graph::NodeKind;
 
 pub(super) fn attach(states: &[&RepositoryState], diagram: &mut Diagram) {
     if states.len() < 2 {

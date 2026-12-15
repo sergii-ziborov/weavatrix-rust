@@ -2,24 +2,31 @@
 //! callsite and method match endpoints in more than one selected repository.
 
 use super::{Basis, Diagram, DiagramLink, Site, repository_id};
-use crate::{NodeKind, RepositoryState, operations::transport_contracts::http_contracts};
+use crate::{engine::RepositoryState, operations::transport_contracts::http_contracts};
 use blazingly_json::json;
 use std::collections::BTreeMap;
+use weavatrix_graph::NodeKind;
 
 type CallKey = (Site, String, String);
 
+type Calls = BTreeMap<CallKey, Targets>;
 type Targets = BTreeMap<usize, (String, Option<Site>)>;
 
 pub(super) fn attach(states: &[&RepositoryState], diagram: &mut Diagram) {
     if states.len() < 2 {
         return;
     }
+    let calls = collect_calls(states, diagram);
+    add_links(diagram, calls);
+}
+
+fn collect_calls(states: &[&RepositoryState], diagram: &mut Diagram) -> Calls {
     let clients = states
         .iter()
         .enumerate()
         .map(|(i, state)| (i.to_string(), *state))
         .collect::<Vec<_>>();
-    let mut calls: BTreeMap<CallKey, Targets> = BTreeMap::new();
+    let mut calls = Calls::new();
     for (target, state) in states.iter().enumerate() {
         if !state
             .snapshot()
@@ -95,6 +102,10 @@ pub(super) fn attach(states: &[&RepositoryState], diagram: &mut Diagram) {
             }
         }
     }
+    calls
+}
+
+fn add_links(diagram: &mut Diagram, calls: Calls) {
     let mut ambiguous = 0;
     let mut links = BTreeMap::new();
     for ((site, method, _), targets) in calls {

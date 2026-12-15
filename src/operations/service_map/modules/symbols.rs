@@ -1,6 +1,7 @@
 use super::super::{Basis, Diagram, DiagramLink, DiagramNode, Scope, Site};
-use crate::{EdgeKind, EvidenceKind, Node, NodeKind, Snapshot, operations::node_path};
+use crate::{model::Snapshot, operations::node_path};
 use std::collections::{BTreeMap, BTreeSet};
+use weavatrix_graph::{EdgeKind, EvidenceKind, Node, NodeKind};
 
 pub(super) fn file_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
     let mut nodes = BTreeMap::new();

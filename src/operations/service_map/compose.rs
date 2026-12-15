@@ -1,17 +1,12 @@
 use super::{Basis, Diagram, DiagramLink, DiagramNode, Scope, Site, repository_id};
-use crate::RepositoryState;
+use crate::{engine::RepositoryState, model::captured::is_compose};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use yaml_rust2::{Yaml, YamlLoader};
 
 pub(super) fn attach(states: &[&RepositoryState], diagram: &mut Diagram) {
     for (repository, state) in states.iter().enumerate() {
-        let paths = state.evidence().paths().filter(|path| {
-            matches!(
-                path.rsplit('/').next().unwrap_or(path),
-                "compose.yaml" | "compose.yml" | "docker-compose.yml" | "docker-compose.yaml"
-            )
-        });
+        let paths = state.evidence().paths().filter(|path| is_compose(path));
         for path in paths {
             let Some(text) = state.evidence().text(path) else {
                 continue;

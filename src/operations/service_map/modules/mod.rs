@@ -1,6 +1,7 @@
 use super::{Basis, Diagram, DiagramLink, DiagramNode, Scope, Site};
-use crate::{EdgeKind, EvidenceKind, NodeKind, Snapshot, operations::node_path};
+use crate::{model::Snapshot, operations::node_path};
 use std::collections::{BTreeMap, BTreeSet};
+use weavatrix_graph::{EdgeKind, EvidenceKind, NodeId, NodeKind};
 
 mod symbols;
 
@@ -15,7 +16,18 @@ pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
     {
         return symbols::file_map(snapshot, scope);
     }
-    let mut diagram = Diagram::default();
+    let (nodes, buckets) = group_nodes(snapshot, scope);
+    Diagram {
+        nodes,
+        links: group_links(snapshot, &buckets, scope.repository),
+        notes: Vec::new(),
+    }
+}
+
+fn group_nodes<'graph>(
+    snapshot: &'graph Snapshot,
+    scope: &Scope,
+) -> (Vec<DiagramNode>, BTreeMap<&'graph NodeId, String>) {
     let prefix = if scope.directory.is_empty() {
         String::new()
     } else {
@@ -88,6 +100,14 @@ pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
     for bucket in nodes.values_mut().filter(|node| node.kind == "module") {
         bucket.subtitle = format!("{} indexed files", bucket.weight);
     }
+    (nodes.into_values().collect(), buckets)
+}
+
+fn group_links(
+    snapshot: &Snapshot,
+    buckets: &BTreeMap<&NodeId, String>,
+    repository: usize,
+) -> Vec<DiagramLink> {
     let mut edges = BTreeMap::<_, DiagramLink>::new();
     for edge in &snapshot.edges {
         if !matches!(
@@ -130,13 +150,11 @@ pub fn module_map(snapshot: &Snapshot, scope: &Scope) -> Diagram {
         });
         link.occurrences += 1;
         if let Some(span) = &edge.provenance.span {
-            let site = Site::at(scope.repository, span);
+            let site = Site::at(repository, span);
             if link.sites.len() < 8 && !link.sites.contains(&site) {
                 link.sites.push(site);
             }
         }
     }
-    diagram.nodes = nodes.into_values().collect();
-    diagram.links = edges.into_values().collect();
-    diagram
+    edges.into_values().collect()
 }
