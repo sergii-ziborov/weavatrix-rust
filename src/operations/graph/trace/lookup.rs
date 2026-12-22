@@ -63,7 +63,10 @@ pub(super) fn matching_endpoints(
 
 fn endpoint_label_matches(label: &str, path: &str, method: Option<&str>, mode: PathMatch) -> bool {
     let (endpoint_method, endpoint_path) = split_endpoint_label(label);
-    if method.is_some_and(|wanted| endpoint_method != wanted) {
+    // A route registered for any method serves the requested one.
+    if method.is_some_and(|wanted| {
+        endpoint_method != wanted && !matches!(endpoint_method, "ANY" | "ALL")
+    }) {
         return false;
     }
     let route = normalize_path(endpoint_path);

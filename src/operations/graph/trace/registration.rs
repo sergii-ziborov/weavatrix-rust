@@ -168,6 +168,75 @@ impl Registration {
     }
 }
 
+/// The function literal a route table writes after a route key or a verb:
+/// `GET: async (req) => ...` or `'/health': function () { ... }`. Only the
+/// calls written inside it stand for the handler.
+pub(super) struct Literal {
+    /// Names written as a call inside the literal. An edge keeps one span per
+    /// caller and callee, so the calls are matched by name, not by position.
+    called: Vec<String>,
+}
+
+impl Literal {
+    /// `span` is the key or verb the route table registers; `None` when its
+    /// value is not a function literal.
+    pub(super) fn read(state: &RepositoryState, span: &SourceSpan) -> Option<Self> {
+        let text = std::fs::read_to_string(state.root().join(&span.file)).ok()?;
+        let extension = Path::new(&span.file).extension()?.to_str()?;
+        let language = weavatrix_parse::Language::from_extension(extension)?;
+        let tokens = weavatrix_parse::tokenize_lite(&text, language);
+        let line_starts = line_starts(&text);
+        let end = offset(&line_starts, span.end);
+        let colon = tokens.iter().position(|token| token.start >= end)?;
+        let word = |index: usize| tokens.get(index).map(|token| token.text(&text));
+        if word(colon) != Some(":") {
+            return None;
+        }
+        let first = colon + 1;
+        let mut depth = 0_i32;
+        let mut last = first;
+        while let Some(token) = word(last) {
+            match token {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => {
+                    depth -= 1;
+                    if depth < 0 {
+                        break;
+                    }
+                }
+                "," if depth == 0 => break,
+                _ => {}
+            }
+            last += 1;
+        }
+        let head = first + usize::from(word(first) == Some("async"));
+        let arrow = |at: usize| {
+            word(at) == Some("=>") || (word(at) == Some("=") && word(at + 1) == Some(">"))
+        };
+        let literal = match word(head)? {
+            "function" => true,
+            "(" => matching_delimiter(&tokens, &text, head, ("(", ")"))
+                .is_some_and(|close| arrow(close + 1)),
+            name if tokens[head].kind == TokenKind::Identifier => {
+                arrow(head + 1) && name != "async"
+            }
+            _ => false,
+        };
+        (literal && last > first).then(|| Self {
+            called: (first..last)
+                .filter(|index| {
+                    tokens[*index].kind == TokenKind::Identifier && word(index + 1) == Some("(")
+                })
+                .map(|index| tokens[index].text(&text).to_owned())
+                .collect(),
+        })
+    }
+
+    pub(super) fn calls(&self, name: &str) -> bool {
+        self.called.iter().any(|called| called == name)
+    }
+}
+
 fn enclosing_open(tokens: &[Token], text: &str, index: usize) -> Option<usize> {
     let mut depth = 0_usize;
     for cursor in (index.saturating_sub(LOOKAHEAD)..index).rev() {

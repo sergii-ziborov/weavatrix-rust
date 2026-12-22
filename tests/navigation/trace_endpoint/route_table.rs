@@ -129,3 +129,27 @@ fn bun_inventory_retains_aliases_and_shorthand_registrations() {
         assert!(!api.to_string().contains("fetch('/items');"), "{api}");
     }
 }
+
+#[test]
+fn route_table_function_values_trace_their_calls_and_a_direct_value_serves_any_method() {
+    let fixture = Fixture::new();
+    fixture.write("src/store.js", "export function count() { return 1; }\n");
+    fixture.write(
+        "src/server.js",
+        "import { count } from './store.js';\n\
+         Bun.serve({\n  routes: {\n\
+           '/api/inline': {\n    GET: async (req) => Response.json(count()),\n  },\n\
+           '/api/direct': async (req) => Response.json(count()),\n\
+         },\n});\n",
+    );
+    let mut engine = Weavatrix::open(&fixture.root).unwrap();
+    for (path, method) in [("/api/inline", "GET"), ("/api/direct", "GET")] {
+        let report = trace(&mut engine, json!({"path": path, "method": method}));
+        assert_eq!(report["state"], "COMPLETE", "{report}");
+        assert_eq!(
+            report["handler"]["resolution"], "inline_function",
+            "{report}"
+        );
+        assert!(labels(&report).contains(&"count"), "{report}");
+    }
+}

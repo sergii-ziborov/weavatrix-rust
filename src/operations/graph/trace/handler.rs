@@ -7,7 +7,7 @@
 //! and the earlier ones are middleware. A function literal passed instead is
 //! represented by the calls written inside it.
 
-use super::registration::{Registration, Slot};
+use super::registration::{Literal, Registration, Slot};
 use crate::engine::RepositoryState;
 use crate::language::{HANDLED_BY, ROUTE_TABLE_REGISTRATION};
 use blazingly_json::{Value, json};
@@ -98,6 +98,14 @@ pub(super) fn resolve(
             }
             if bound {
                 resolution.kind.get_or_insert("route_table_binding");
+            } else if let Some(literal) = Literal::read(state, span) {
+                // A function literal binds no name; the calls written inside
+                // it stand for the handler, as for any inline one.
+                resolution.kind.get_or_insert("inline_function");
+                push_unique(
+                    &mut resolution.inline_calls,
+                    literal_calls(state, source, &literal),
+                );
             } else {
                 resolution.missing_route_binding = true;
             }
@@ -132,6 +140,27 @@ pub(super) fn route_binding_edges<'state>(
                 })
                 .flatten()
         })
+}
+
+/// The calls `source` wrote inside a route table's function literal.
+fn literal_calls(state: &RepositoryState, source: NodeIndex, literal: &Literal) -> Vec<NodeIndex> {
+    let mut calls = state
+        .graph()
+        .outgoing_edges(source)
+        .filter_map(|edge| {
+            let item = state.graph().edge_at(edge)?;
+            if item.kind != EdgeKind::Calls {
+                return None;
+            }
+            let target = state.graph().node_index(item.target.as_str())?;
+            let node = state.graph().node_at(target)?;
+            (matches!(node.kind, NodeKind::Function | NodeKind::Method)
+                && literal.calls(&node.label))
+            .then_some(target)
+        })
+        .collect::<Vec<_>>();
+    calls.sort_unstable();
+    calls
 }
 
 /// The names and inline calls `source` wrote inside one registration.
