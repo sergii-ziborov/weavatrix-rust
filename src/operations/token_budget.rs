@@ -124,12 +124,20 @@ pub(crate) fn estimate(value: &Value) -> usize {
     blazingly_json::to_vec(value).map_or(0, |bytes| bytes.len().div_ceil(BYTES_PER_TOKEN))
 }
 
-thread_local! {
-    /// Serialized bytes of what `operations::call` attaches after the
-    /// operation answered (the `repository_context` block), for the call
-    /// running on this thread.
-    static ENVELOPE_BYTES: Cell<usize> = const { Cell::new(0) };
+// Clippy 1.97 flags the `const` initializer below as non-const, and an allow
+// on the macro call itself is ignored, so the slot lives in its own module.
+#[allow(clippy::missing_const_for_thread_local)]
+mod envelope_slot {
+    use std::cell::Cell;
+
+    thread_local! {
+        /// Serialized bytes of what `operations::call` attaches after the
+        /// operation answered (the `repository_context` block), for the call
+        /// running on this thread.
+        pub(super) static ENVELOPE_BYTES: Cell<usize> = const { Cell::new(0) };
+    }
 }
+use envelope_slot::ENVELOPE_BYTES;
 
 /// States the size of the `repository_context` block attached after the
 /// operation for one budgeted call and restores the previous size when

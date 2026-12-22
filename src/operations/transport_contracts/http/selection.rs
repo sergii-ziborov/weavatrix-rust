@@ -127,7 +127,7 @@ pub(super) fn select<'graph>(
     })
 }
 
-/// One FastAPI or Express registration yields a node per slash spelling
+/// One `FastAPI` or Express registration yields a node per slash spelling
 /// ('GET /items' and 'GET /items/'); once the route is relaxed they are one
 /// endpoint, so they merge and keep the files of both.
 fn merge_slash_spellings(

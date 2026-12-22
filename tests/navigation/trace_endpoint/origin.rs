@@ -26,8 +26,7 @@ fn ambiguous_handler_file_suffix_is_an_error_listing_candidates() {
         "trace_endpoint",
         json!({"path": "/api/settings", "method": "GET", "handler_file": "Settings.js"}),
     )
-    .unwrap_err()
-    .to_string();
+    .unwrap_err();
     assert!(
         error.contains("src/AppConfig/Settings.js") && error.contains("src/Legacy/Settings.js"),
         "{error}"
