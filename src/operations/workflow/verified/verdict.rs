@@ -95,10 +95,15 @@ fn assess_audit(
 ) {
     let debt = &audit["debt"];
     let new = debt["counts"]["new"].as_u64().unwrap_or(0);
-    if debt["comparison"]["present"] != true || debt["truncated"] == true {
+    // A finding the baseline lists is old; one it does not list is new only
+    // when the baseline list is complete. A cut candidate list is a lower
+    // bound, so the findings it does hold still block.
+    let comparable = debt["comparison"]["present"] == true && debt["baseline_truncated"] != true;
+    if !comparable || debt["candidate_truncated"] == true {
         limitations
             .push("health findings could not be fully compared with the baseline".to_owned());
-    } else if new > 0 {
+    }
+    if comparable && new > 0 {
         blockers.push(format!(
             "{new} new health finding(s) compared with the baseline"
         ));
@@ -123,7 +128,7 @@ fn assess_audit(
             })
             .collect::<Vec<_>>();
         evidence.push(json!({"check": "audit", "total": new, "findings": findings}));
-    } else if audit["status"] == "REVIEW" {
+    } else if comparable && audit["status"] == "REVIEW" {
         limitations.push(
             "health audit requests review without new findings in the compared categories"
                 .to_owned(),

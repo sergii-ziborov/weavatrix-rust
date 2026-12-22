@@ -4,6 +4,8 @@ mod bounds;
 mod bounds_git;
 mod bounds_inventory;
 #[cfg(feature = "git")]
+mod change_budget_routes;
+#[cfg(feature = "git")]
 mod change_workflows;
 mod communities;
 mod completeness_flags;

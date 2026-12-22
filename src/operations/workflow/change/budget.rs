@@ -2,7 +2,7 @@
 
 use crate::operations::{health::is_non_product, token_budget};
 use blazingly_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn apply(report: &mut Value, args: &Value) -> Result<(), String> {
     let Some(budget) = token_budget::requested(args)? else {
@@ -12,21 +12,19 @@ pub(super) fn apply(report: &mut Value, args: &Value) -> Result<(), String> {
     let sizes = Sizes::new(report);
     sizes.annotate(report);
     let mut dropped = 0;
-    for path in ["/git/changes", "/documentation"] {
+    // The cheapest rows go first: Git and documentation context, the list of
+    // changed files, and unresolved seeds. Edited symbols are never cut, and
+    // dependents only after everything above them is gone.
+    for path in [
+        "/git/changes",
+        "/documentation",
+        "/changed_files",
+        "/unresolved_seeds",
+    ] {
         dropped += token_budget::fit_array(report, room, path, None);
     }
     if token_budget::estimate(report) > room {
         trim_dependents(report, room);
-    }
-    for path in ["/changed_files", "/unresolved_seeds"] {
-        dropped += token_budget::fit_array(report, room, path, None);
-    }
-    while token_budget::estimate(report) > room && count(report, "/changed_symbols") > 1 {
-        pop(report, "/changed_symbols");
-        dropped += 1;
-    }
-    if token_budget::estimate(report) > room {
-        trim_dependents_to(report, 0);
     }
     sizes.annotate(report);
     if token_budget::estimate(report) > room {
@@ -38,19 +36,25 @@ pub(super) fn apply(report: &mut Value, args: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Keeps the longest prefix of the ranked dependents that fits, found by
+/// bisection so a large reply costs a logarithmic number of re-estimates.
+/// Production dependents with a witness rank first, and the first one is
+/// never dropped: a reply too small for it is an error, not an empty answer.
 fn trim_dependents(report: &mut Value, room: usize) {
     let witnesses = report["impact_witnesses"]
         .as_array()
-        .into_iter()
-        .flatten()
+        .cloned()
+        .unwrap_or_default();
+    let by_node = witnesses
+        .iter()
         .filter_map(|row| Some((witness_node(row)?, row)))
         .collect::<BTreeMap<_, _>>();
     let mut nodes = report["impacted_nodes"]
         .as_array()
         .cloned()
         .unwrap_or_default();
-    nodes.sort_by_key(|node| {
-        let witness = node["id"].as_str().and_then(|id| witnesses.get(id));
+    let rank = |node: &Value| {
+        let witness = node["id"].as_str().and_then(|id| by_node.get(id));
         let non_product = node["span"]["file"]
             .as_str()
             .or_else(|| {
@@ -67,26 +71,36 @@ fn trim_dependents(report: &mut Value, room: usize) {
                 .unwrap_or(u64::MAX),
             witness.is_none_or(|row| row["relation"] != "calls"),
         )
-    });
-    report["impacted_nodes"] = json!(nodes);
-    while token_budget::estimate(report) > room && count(report, "/impacted_nodes") > 1 {
-        trim_dependents_to(report, count(report, "/impacted_nodes") - 1);
+    };
+    nodes.sort_by_cached_key(rank);
+    let keeps_product = nodes.first().is_some_and(|node| !rank(node).0);
+    let floor = usize::from(keeps_product);
+    let fit = |keep: usize, report: &mut Value| {
+        let kept = nodes[..keep]
+            .iter()
+            .filter_map(|node| node["id"].as_str())
+            .collect::<BTreeSet<_>>();
+        report["impacted_nodes"] = json!(nodes[..keep].to_vec());
+        report["impact_witnesses"] = json!(
+            witnesses
+                .iter()
+                .filter(|row| witness_node(row).is_some_and(|id| kept.contains(id)))
+                .cloned()
+                .collect::<Vec<_>>()
+        );
+        token_budget::estimate(report) <= room
+    };
+    let (mut low, mut high) = (floor, nodes.len());
+    // `low` is the smallest allowed reply; search the largest `keep` that fits.
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        if fit(middle, report) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
     }
-}
-
-fn trim_dependents_to(report: &mut Value, keep: usize) {
-    if let Some(nodes) = report["impacted_nodes"].as_array_mut() {
-        nodes.truncate(keep);
-    }
-    let nodes = report["impacted_nodes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|node| node["id"].as_str().map(str::to_owned))
-        .collect::<std::collections::BTreeSet<_>>();
-    if let Some(rows) = report["impact_witnesses"].as_array_mut() {
-        rows.retain(|row| witness_node(row).is_some_and(|id| nodes.contains(id)));
-    }
+    fit(low, report);
 }
 
 fn witness_node(row: &Value) -> Option<&str> {
@@ -100,12 +114,6 @@ fn count(report: &Value, pointer: &str) -> usize {
         .pointer(pointer)
         .and_then(Value::as_array)
         .map_or(0, Vec::len)
-}
-
-fn pop(report: &mut Value, pointer: &str) {
-    if let Some(rows) = report.pointer_mut(pointer).and_then(Value::as_array_mut) {
-        rows.pop();
-    }
 }
 
 struct Sizes {

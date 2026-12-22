@@ -105,6 +105,8 @@ pub(super) fn debt(
         "base_ref": base_ref,
         "baseline_nodes": baseline_graph.nodes().len(),
         "truncated": truncated || baseline_truncated,
+        "baseline_truncated": baseline_truncated,
+        "candidate_truncated": truncated,
         "view": view,
         "comparable_categories": ["runtime", "structure"],
         "uncomparable_categories": {
