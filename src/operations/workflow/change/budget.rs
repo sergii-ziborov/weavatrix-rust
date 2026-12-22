@@ -12,19 +12,34 @@ pub(super) fn apply(report: &mut Value, args: &Value) -> Result<(), String> {
     let sizes = Sizes::new(report);
     sizes.annotate(report);
     let mut dropped = 0;
-    // The cheapest rows go first: Git and documentation context, the list of
-    // changed files, and unresolved seeds. Edited symbols are never cut, and
-    // dependents only after everything above them is gone.
-    for path in [
-        "/git/changes",
-        "/documentation",
-        "/changed_files",
-        "/unresolved_seeds",
-    ] {
+    // The cheapest rows go first: Git and documentation context. When the
+    // reply still overflows, the changed files and unresolved seeds step aside
+    // so the dependents are fitted against the room they leave, and whatever
+    // room remains afterwards is given back to those cheap rows.
+    for path in ["/git/changes", "/documentation"] {
         dropped += token_budget::fit_array(report, room, path, None);
     }
+    let mut cheap = Vec::new();
     if token_budget::estimate(report) > room {
+        for path in ["/changed_files", "/unresolved_seeds"] {
+            if let Some(rows) = report.pointer_mut(path).and_then(Value::as_array_mut) {
+                cheap.push((path, std::mem::take(rows)));
+            }
+        }
         trim_dependents(report, room);
+        // Edited symbols are cut only once the dependents are down to the
+        // smallest allowed reply, and the last dependent goes after them.
+        while token_budget::estimate(report) > room && count(report, "/changed_symbols") > 1 {
+            pop(report, "/changed_symbols");
+            dropped += 1;
+        }
+        if token_budget::estimate(report) > room {
+            trim_dependents_to(report, 0);
+        }
+    }
+    for (path, rows) in cheap {
+        let total = rows.len();
+        dropped += total - refill(report, room, path, &rows);
     }
     sizes.annotate(report);
     if token_budget::estimate(report) > room {
@@ -39,7 +54,7 @@ pub(super) fn apply(report: &mut Value, args: &Value) -> Result<(), String> {
 /// Keeps the longest prefix of the ranked dependents that fits, found by
 /// bisection so a large reply costs a logarithmic number of re-estimates.
 /// Production dependents with a witness rank first, and the first one is
-/// never dropped: a reply too small for it is an error, not an empty answer.
+/// kept here: edited symbols are cut before it is given up.
 fn trim_dependents(report: &mut Value, room: usize) {
     let witnesses = report["impact_witnesses"]
         .as_array()
@@ -101,6 +116,49 @@ fn trim_dependents(report: &mut Value, room: usize) {
         }
     }
     fit(low, report);
+}
+
+/// Puts back the longest prefix of `rows` that still fits the room, found by
+/// bisection, and returns how many rows it restored.
+fn refill(report: &mut Value, room: usize, pointer: &str, rows: &[Value]) -> usize {
+    let set = |keep: usize, report: &mut Value| {
+        if let Some(target) = report.pointer_mut(pointer) {
+            *target = json!(rows[..keep].to_vec());
+        }
+        token_budget::estimate(report) <= room
+    };
+    let (mut low, mut high) = (0, rows.len());
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        if set(middle, report) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    set(low, report);
+    low
+}
+
+fn pop(report: &mut Value, pointer: &str) {
+    if let Some(rows) = report.pointer_mut(pointer).and_then(Value::as_array_mut) {
+        rows.pop();
+    }
+}
+
+fn trim_dependents_to(report: &mut Value, keep: usize) {
+    if let Some(nodes) = report["impacted_nodes"].as_array_mut() {
+        nodes.truncate(keep);
+    }
+    let nodes = report["impacted_nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|node| node["id"].as_str().map(str::to_owned))
+        .collect::<BTreeSet<_>>();
+    if let Some(rows) = report["impact_witnesses"].as_array_mut() {
+        rows.retain(|row| witness_node(row).is_some_and(|id| nodes.contains(id)));
+    }
 }
 
 fn witness_node(row: &Value) -> Option<&str> {

@@ -7,7 +7,7 @@
 //! `changed_files` selects an endpoint through the files that expose it or hold
 //! a handler bound to it.
 
-use super::{BTreeSet, EdgeKind, NodeKind, RepositoryState, Value, json, optional_str};
+use super::{BTreeMap, BTreeSet, EdgeKind, NodeKind, RepositoryState, Value, json, optional_str};
 use crate::language::{HANDLED_BY, ROUTE_TABLE_REGISTRATION};
 use weavatrix_graph::{Node, NodeIndex};
 
@@ -68,6 +68,7 @@ pub(super) fn select<'graph>(
             files,
         ));
     }
+    let served = merge_slash_spellings(served);
     let before = served.len();
     let graph_files = changed
         .iter()
@@ -124,6 +125,30 @@ pub(super) fn select<'graph>(
         selected,
         filters,
     })
+}
+
+/// One FastAPI or Express registration yields a node per slash spelling
+/// ('GET /items' and 'GET /items/'); once the route is relaxed they are one
+/// endpoint, so they merge and keep the files of both.
+fn merge_slash_spellings(
+    served: Vec<(HttpEndpoint<'_>, BTreeSet<String>)>,
+) -> Vec<(HttpEndpoint<'_>, BTreeSet<String>)> {
+    let mut slots: BTreeMap<(String, String, bool), usize> = BTreeMap::new();
+    let mut merged: Vec<(HttpEndpoint, BTreeSet<String>)> = Vec::new();
+    for (endpoint, files) in served {
+        let key = (
+            endpoint.method.clone(),
+            endpoint.route.clone(),
+            endpoint.strict_slash,
+        );
+        if let Some(slot) = slots.get(&key) {
+            merged[*slot].1.extend(files);
+        } else {
+            slots.insert(key, merged.len());
+            merged.push((endpoint, files));
+        }
+    }
+    merged
 }
 
 /// `METHOD /path` labels of HTTP verbs; GraphQL, gRPC, server actions, and

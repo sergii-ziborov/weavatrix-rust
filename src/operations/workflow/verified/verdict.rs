@@ -159,3 +159,44 @@ fn assess_tests(tests: &TestEvidence, limitations: &mut Vec<String>) {
         limitations.push("part of the change could not be analyzed for test selection".to_owned());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::assess_audit;
+    use blazingly_json::{Value, json};
+
+    fn run(baseline_truncated: bool, candidate_truncated: bool) -> (Vec<String>, Vec<String>) {
+        let audit = json!({"status": "REVIEW", "debt": {
+            "comparison": {"present": true},
+            "baseline_truncated": baseline_truncated,
+            "candidate_truncated": candidate_truncated,
+            "counts": {"new": 1},
+            "findings": [{"id": "a", "rule": "r", "file": "f.js", "line": 1}]
+        }});
+        let (mut blockers, mut evidence, mut limitations) =
+            (Vec::new(), Vec::<Value>::new(), Vec::new());
+        assess_audit(&audit, &mut blockers, &mut evidence, &mut limitations);
+        (blockers, limitations)
+    }
+
+    #[test]
+    fn a_cut_candidate_list_still_blocks_on_the_new_findings_it_holds() {
+        let (blockers, limitations) = run(false, true);
+        assert_eq!(blockers.len(), 1, "{blockers:?}");
+        assert_eq!(limitations.len(), 1, "{limitations:?}");
+    }
+
+    #[test]
+    fn a_cut_baseline_list_is_a_limitation_and_never_a_blocker() {
+        let (blockers, limitations) = run(true, false);
+        assert!(blockers.is_empty(), "{blockers:?}");
+        assert_eq!(limitations.len(), 1, "{limitations:?}");
+    }
+
+    #[test]
+    fn complete_lists_block_without_a_limitation() {
+        let (blockers, limitations) = run(false, false);
+        assert_eq!(blockers.len(), 1, "{blockers:?}");
+        assert!(limitations.is_empty(), "{limitations:?}");
+    }
+}

@@ -77,7 +77,7 @@ fn endpoint_label_matches(label: &str, path: &str, method: Option<&str>, mode: P
     }
 }
 
-fn split_endpoint_label(label: &str) -> (&str, &str) {
+pub(super) fn split_endpoint_label(label: &str) -> (&str, &str) {
     label
         .split_once(' ')
         .map_or(("ANY", label), |(method, path)| (method, path))

@@ -6,6 +6,7 @@ mod handler;
 mod lookup;
 mod origin;
 mod registration;
+mod shadow;
 
 use crate::engine::RepositoryState;
 use crate::operations::{arg_u64, optional_str};
@@ -16,6 +17,7 @@ use lookup::{
     exposing_handlers, matching_endpoints, normalize_hint, normalize_method, normalize_path,
     not_found, path_match,
 };
+use shadow::drop_shadowed_any;
 use weavatrix_graph::NodeIndex;
 
 pub fn endpoint(state: &RepositoryState, args: &Value) -> Result<Value, String> {
@@ -43,6 +45,9 @@ fn trace(state: &RepositoryState, args: &Value) -> Result<Value, String> {
     let mut candidates = matching_endpoints(state, args, &path, method.as_deref(), match_mode);
     if let Some(hint) = handler_hint.as_deref() {
         candidates.retain(|index| endpoint_matches_handler(state, *index, hint));
+    }
+    if method.is_some() {
+        drop_shadowed_any(state, &mut candidates);
     }
     let (candidates, test_sourced, test_skipped) = prefer_production(state, candidates);
     if candidates.is_empty() {

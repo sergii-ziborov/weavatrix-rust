@@ -45,6 +45,49 @@ fn change_impact_budget_drops_changed_file_rows_before_any_production_dependent(
     );
     assert_eq!(trimmed["impacted_nodes_truncated"], false, "{trimmed}");
     assert_eq!(trimmed["token_budget"]["fit"], true, "{trimmed}");
+    // The room the dependents leave is given back to the changed-file rows.
+    assert!(
+        !trimmed["changed_files"].as_array().unwrap().is_empty(),
+        "{trimmed}"
+    );
+}
+
+#[test]
+fn change_impact_budget_trims_edited_symbols_instead_of_failing() {
+    use std::fmt::Write;
+
+    let fixture = Fixture::new();
+    let mut subject = String::new();
+    for index in 0..300 {
+        writeln!(
+            subject,
+            "export function function_with_a_long_name_{index}() {{ return {index}; }}"
+        )
+        .unwrap();
+    }
+    fixture.write("src/subject.js", &subject);
+    fixture.write(
+        "src/user.js",
+        "import {function_with_a_long_name_0} from './subject.js';\n\
+         export function user() { return function_with_a_long_name_0(); }\n",
+    );
+    let mut engine = Weavatrix::open(&fixture.root).unwrap();
+    for budget in [1_000, 3_000] {
+        let report = tools::call(
+            &mut engine,
+            "change_impact",
+            json!({"files": ["src/subject.js"], "max_changed_symbols": 300, "token_budget": budget}),
+        )
+        .unwrap();
+        let kept = report["changed_symbols"].as_array().unwrap().len();
+        assert!((1..300).contains(&kept), "{budget}: {report}");
+        assert_eq!(report["changed_symbols_total"], 300, "{budget}: {report}");
+        assert_eq!(
+            report["changed_symbols_truncated"], true,
+            "{budget}: {report}"
+        );
+        assert_eq!(report["token_budget"]["fit"], true, "{budget}: {report}");
+    }
 }
 
 #[test]

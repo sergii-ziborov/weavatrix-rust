@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Fit `change_impact` token budgets by dropping Git and documentation rows
+  first, finding the dependents that fit by bisection instead of a quadratic
+  trim, and giving the room left over back to changed files and unresolved
+  seeds. Edited symbols are cut only after the dependents reach their floor.
+- Trace a Bun route-table entry whose value is a function literal through the
+  calls written inside it. A route registered for any method (`ANY`, `ALL`,
+  or a direct Bun route value) now answers a `GET` filter in `trace_endpoint`
+  when no route of the exact method shares its path, and gives `select_tests`
+  plans an HTTP witness.
+- A trailing slash is significant only for Bun route tables. Express, FastAPI
+  and Django routes match a client URL with or without it, as before 2.17.20.
+  `trace_api_contract` reports the two slash spellings of one such
+  registration as a single endpoint.
+- `verified_change` still blocks on new health findings when only the
+  candidate side of the comparison was cut at its cap; a cut baseline remains
+  a limitation because newness cannot be proven.
+
 ## 2.17.23 - 2026-12-03
 
 - Follow JavaScript and TypeScript test requests through HTTP helpers to an
@@ -9,18 +26,6 @@
   Both test plans show the client call sites and the server registration.
 - Enforce `change_impact` token budgets, preserving edited symbols, production
   dependents, their listed witnesses, and counts when trimming is needed.
-  The budget drops Git, documentation, changed-file and unresolved-seed rows
-  before any dependent, finds the dependents that fit by bisection, and never
-  drops an edited symbol or the first production dependent.
-- Trace a Bun route-table entry whose value is a function literal through the
-  calls written inside it. A route registered for any method (`ANY`, `ALL`,
-  or a direct Bun route value) now answers a `GET` filter in `trace_endpoint`
-  and gives `select_tests` plans an HTTP witness.
-- A trailing slash is significant only for Bun route tables. Express, FastAPI
-  and Django routes match a client URL with or without it, as before 2.17.20.
-- `verified_change` still blocks on new health findings when only the
-  candidate side of the comparison was cut at its cap; a cut baseline remains
-  a limitation because newness cannot be proven.
 
 ## 2.17.22 - 2026-12-03
 

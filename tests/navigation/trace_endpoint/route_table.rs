@@ -153,3 +153,61 @@ fn route_table_function_values_trace_their_calls_and_a_direct_value_serves_any_m
         assert!(labels(&report).contains(&"count"), "{report}");
     }
 }
+
+#[test]
+fn an_exact_method_route_outranks_an_any_route_on_the_same_path() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "src/store.js",
+        "function count() { return 2; }\nmodule.exports = { count };\n",
+    );
+    fixture.write(
+        "src/app.js",
+        "const express = require('express');\n\
+         const { count } = require('./store');\n\
+         const app = express();\n\
+         function auth(req, res, next) { next(); }\n\
+         function listUsers(req, res) { res.json([count()]); }\n\
+         app.use('/api/users', auth);\n\
+         app.get('/api/users', listUsers);\n\
+         app.all('/api/health', listUsers);\n\
+         module.exports = app;\n",
+    );
+    let mut engine = Weavatrix::open(&fixture.root).unwrap();
+    let report = trace(&mut engine, json!({"path": "/api/users", "method": "GET"}));
+    assert_eq!(report["state"], "COMPLETE", "{report}");
+    assert_eq!(report["endpoint"]["label"], "GET /api/users", "{report}");
+    // An ANY route with no exact-method sibling still answers the filter.
+    let health = trace(&mut engine, json!({"path": "/api/health", "method": "GET"}));
+    assert_eq!(health["state"], "COMPLETE", "{health}");
+}
+
+#[cfg(feature = "search")]
+#[test]
+fn one_registration_with_two_slash_spellings_is_one_contract() {
+    let backend = Fixture::new();
+    backend.write(
+        "api/main.py",
+        "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get(\"/items/\")\ndef list_items():\n    return []\n",
+    );
+    backend.write(
+        "api/server.js",
+        "const express = require('express');\nconst app = express();\n\
+         app.get('/orders/', function listOrders(req, res) { res.json([]); });\n",
+    );
+    let client = Fixture::new();
+    client.write(
+        "web/client.js",
+        "export async function load() {\n  const a = await fetch('/items');\n  const b = await fetch('/orders');\n  return [a, b];\n}\n",
+    );
+    let mut engine = Weavatrix::open(&backend.root).unwrap();
+    let api = weavatrix_rust::tools::call(
+        &mut engine,
+        "trace_api_contract",
+        json!({"backend": backend.root, "clients": [client.root], "transport": "http"}),
+    )
+    .unwrap();
+    assert_eq!(api["http"]["totals"]["matches"], 2, "{api}");
+    assert_eq!(api["http"]["totals"]["callsites"], 2, "{api}");
+    assert_eq!(api["http"]["totals"]["unmatched_endpoints"], 0, "{api}");
+}
