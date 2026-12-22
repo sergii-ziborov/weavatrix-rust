@@ -1,11 +1,13 @@
 use super::request::{DYNAMIC, METHODS, Request};
-use crate::language::HANDLED_BY;
+use crate::language::{HANDLED_BY, ROUTE_TABLE_REGISTRATION};
 use crate::operations::{health::is_non_product, transport_contracts::test_route};
 use weavatrix_graph::{EdgeKind, Graph, NodeIndex, NodeKind, SourceSpan};
 
 pub(super) struct Route<'graph> {
     pub(super) method: &'graph str,
     pub(super) path: &'graph str,
+    /// Only a route table keeps `/x` and `/x/` apart.
+    strict_slash: bool,
     pub(super) registrations: Vec<&'graph SourceSpan>,
     pub(super) handlers: Vec<(NodeIndex, &'graph SourceSpan)>,
 }
@@ -25,6 +27,10 @@ pub(super) fn registered(graph: &Graph) -> Vec<Route<'_>> {
                 return None;
             }
             let index = graph.node_index(node.id.as_str())?;
+            let strict_slash = graph.incoming_at(index).any(|edge| {
+                edge.kind == EdgeKind::Exposes
+                    && edge.provenance.detail.as_deref() == Some(ROUTE_TABLE_REGISTRATION)
+            });
             let registrations = graph
                 .incoming_at(index)
                 .filter(|edge| edge.kind == EdgeKind::Exposes)
@@ -50,7 +56,8 @@ pub(super) fn registered(graph: &Graph) -> Vec<Route<'_>> {
                 .collect();
             Some(Route {
                 method,
-                path,
+                path: if strict_slash { path } else { relaxed(path) },
+                strict_slash,
                 registrations,
                 handlers,
             })
@@ -74,14 +81,20 @@ pub(super) fn select<'a, 'graph>(
             {
                 return None;
             }
-            let (specificity, proven) = test_route(&request.path, route.path, DYNAMIC)?;
+            let wanted = if route.strict_slash {
+                request.path.as_str()
+            } else {
+                relaxed(&request.path)
+            };
+            let (specificity, proven) = test_route(wanted, route.path, DYNAMIC)?;
             Some(((specificity, !exact), proven, route))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|(left, ..), (right, ..)| left.cmp(right));
     let (rank, proven, first) = candidates.first()?;
+    // A route registered for any method serves the requested one; an exact
+    // method of the same specificity ranks first, and a tie stays ambiguous.
     if !proven
-        || first.method != request.method
         || first.path.contains('*')
         || candidates.get(1).is_some_and(|(second, ..)| second == rank)
     {
@@ -102,4 +115,10 @@ pub(super) fn select<'a, 'graph>(
         return None;
     }
     Some((first, *handler, site))
+}
+
+/// The path without a trailing slash, as Express and Django match.
+fn relaxed(path: &str) -> &str {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() { "/" } else { trimmed }
 }

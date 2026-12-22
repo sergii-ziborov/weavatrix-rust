@@ -8,7 +8,7 @@
 //! a handler bound to it.
 
 use super::{BTreeSet, EdgeKind, NodeKind, RepositoryState, Value, json, optional_str};
-use crate::language::HANDLED_BY;
+use crate::language::{HANDLED_BY, ROUTE_TABLE_REGISTRATION};
 use weavatrix_graph::{Node, NodeIndex};
 
 const HTTP_METHODS: &[&str] = &[
@@ -19,6 +19,9 @@ pub(super) struct HttpEndpoint<'graph> {
     pub(super) node: &'graph Node,
     pub(super) method: String,
     pub(super) route: String,
+    /// Only a route table keeps `/x` and `/x/` apart; every other router
+    /// serves both from one registration.
+    strict_slash: bool,
 }
 
 /// Every served endpoint, and which of them the filters keep. Method
@@ -50,11 +53,17 @@ pub(super) fn select<'graph>(
         if files.is_empty() {
             continue;
         }
+        let strict_slash = route_table_endpoint(backend, index);
         served.push((
             HttpEndpoint {
                 node,
                 method: label_method.to_owned(),
-                route: route.to_owned(),
+                route: if strict_slash {
+                    route.to_owned()
+                } else {
+                    relaxed_route(route).to_owned()
+                },
+                strict_slash,
             },
             files,
         ));
@@ -78,7 +87,16 @@ pub(super) fn select<'graph>(
                 .as_ref()
                 .is_none_or(|wanted| endpoint.method == *wanted)
         })
-        .filter(|(_, (endpoint, _))| path.as_ref().is_none_or(|wanted| endpoint.route == *wanted))
+        .filter(|(_, (endpoint, _))| {
+            path.as_ref().is_none_or(|wanted| {
+                endpoint.route
+                    == if endpoint.strict_slash {
+                        wanted.as_str()
+                    } else {
+                        relaxed_route(wanted)
+                    }
+            })
+        })
         .filter(|(_, (_, files))| changed.is_empty() || !files.is_disjoint(&changed))
         .map(|(position, _)| position)
         .collect::<Vec<_>>();
@@ -113,6 +131,19 @@ pub(super) fn select<'graph>(
 fn http_label(label: &str) -> Option<(&str, &str)> {
     let (method, route) = label.split_once(' ')?;
     (HTTP_METHODS.contains(&method) && route.starts_with('/')).then_some((method, route))
+}
+
+fn route_table_endpoint(backend: &RepositoryState, index: NodeIndex) -> bool {
+    backend.graph().incoming_at(index).any(|edge| {
+        edge.kind == EdgeKind::Exposes
+            && edge.provenance.detail.as_deref() == Some(ROUTE_TABLE_REGISTRATION)
+    })
+}
+
+/// The route without a trailing slash, as Express and Django match.
+fn relaxed_route(route: &str) -> &str {
+    let trimmed = route.trim_end_matches('/');
+    if trimmed.is_empty() { "/" } else { trimmed }
 }
 
 /// Files of the visible sources that expose the endpoint, plus the files of

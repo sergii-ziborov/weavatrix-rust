@@ -91,3 +91,32 @@ fn bare_fetch_defaults_to_get_and_mismatches_post() {
         "GET"
     );
 }
+
+#[test]
+fn trailing_slash_routes_of_other_routers_match_clients_without_the_slash() {
+    let backend = GitFixture::new();
+    backend.write(
+        "api/main.py",
+        "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get(\"/items/\")\ndef list_items():\n    return []\n",
+    );
+    backend.write(
+        "api/server.js",
+        "const express = require('express');\nconst app = express();\napp.get('/orders/', function listOrders(req, res) { res.json([]); });\n",
+    );
+    backend.commit("slash routes");
+    let client = GitFixture::new();
+    client.write(
+        "web/client.js",
+        "export async function load() {\n  await fetch('/items');\n  await fetch('/orders');\n}\n",
+    );
+    client.commit("client");
+    let result = trace_http(&backend, &client);
+    assert_eq!(
+        result["http"]["totals"]["unmatched_endpoints"], 0,
+        "{result}"
+    );
+    assert!(
+        result["http"]["totals"]["matches"].as_u64().unwrap() >= 2,
+        "{result}"
+    );
+}
