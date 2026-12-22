@@ -203,14 +203,14 @@ fn locate(call: &Reference, text: &str, language: Language) -> Option<Vec<Argume
             (TokenKind::Punctuation, ")") => depth -= 1,
             (TokenKind::Punctuation, "{" | "[") => nested += 1,
             (TokenKind::Punctuation, "}" | "]") => nested -= 1,
-            (TokenKind::Identifier, _) if depth == 1 && nested == 0 => {
-                if !tokens.punct(scan - 1, ".") {
-                    located.push(if tokens.called(scan) {
-                        Argument::Called
-                    } else {
-                        Argument::At(base + token.start, base + token.end)
-                    });
-                }
+            (TokenKind::Identifier, _)
+                if depth == 1 && nested == 0 && !tokens.punct(scan - 1, ".") =>
+            {
+                located.push(if tokens.called(scan) {
+                    Argument::Called
+                } else {
+                    Argument::At(base + token.start, base + token.end)
+                });
             }
             _ => {}
         }

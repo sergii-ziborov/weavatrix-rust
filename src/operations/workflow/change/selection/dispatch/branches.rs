@@ -139,7 +139,7 @@ fn match_arms(
 }
 
 fn pattern_keys(source: &Source, pattern: Range<usize>) -> Vec<String> {
-    if pattern.is_empty() || pattern.len() % 2 == 0 {
+    if pattern.is_empty() || pattern.len() & 1 == 0 {
         return Vec::new();
     }
     let mut keys = Vec::new();

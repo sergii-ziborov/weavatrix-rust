@@ -228,10 +228,10 @@ fn path(url: &str) -> Option<(&str, Option<&str>)> {
     let (path, server) = if let Some(url) = url.strip_prefix(SERVER) {
         let (server, path) = url.split_once(SERVER)?;
         (path, Some(server))
-    } else if let Some(url) = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-    {
+    } else {
+        let url = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"))?;
         let (authority, tail) = url.split_at(url.find('/')?);
         let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
         if !matches!(host, "127.0.0.1" | "localhost")
@@ -240,8 +240,6 @@ fn path(url: &str) -> Option<(&str, Option<&str>)> {
             return None;
         }
         (tail, None)
-    } else {
-        return None;
     };
     let path = path.split(['?', '#']).next()?;
     if !path.starts_with('/')

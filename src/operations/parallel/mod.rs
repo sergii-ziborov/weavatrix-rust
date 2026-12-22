@@ -277,8 +277,7 @@ impl ParallelEngine {
         self.requests.fetch_add(1, Ordering::Relaxed);
         let at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_secs())
-            .unwrap_or(0);
+            .map_or(0, |elapsed| elapsed.as_secs());
         let mut log = lock(&self.log);
         if log.len() >= LOG_CAP {
             log.pop_front();
