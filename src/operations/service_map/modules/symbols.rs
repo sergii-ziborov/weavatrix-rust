@@ -1,5 +1,6 @@
 use super::super::{Basis, Diagram, DiagramLink, DiagramNode, Scope, Site};
-use crate::{model::Snapshot, operations::node_path};
+use crate::model::Snapshot;
+use crate::operations::node_path;
 use std::collections::{BTreeMap, BTreeSet};
 use weavatrix_graph::{EdgeKind, EvidenceKind, Node, NodeKind};
 

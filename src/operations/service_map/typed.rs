@@ -1,5 +1,6 @@
 use super::{Basis, Diagram, DiagramLink, Site, repository_id};
-use crate::{engine::RepositoryState, operations::transport_contracts::typed_api_contracts};
+use crate::engine::RepositoryState;
+use crate::operations::transport_contracts::typed_api_contracts;
 use blazingly_json::{Value, json};
 use std::collections::BTreeSet;
 use weavatrix_graph::NodeKind;

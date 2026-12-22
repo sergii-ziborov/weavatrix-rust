@@ -1,5 +1,6 @@
 use super::{Basis, Diagram, DiagramLink, DiagramNode, Scope, Site, repository_id};
-use crate::{engine::RepositoryState, model::captured::is_compose};
+use crate::engine::RepositoryState;
+use crate::model::captured::is_compose;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use yaml_rust2::{Yaml, YamlLoader};

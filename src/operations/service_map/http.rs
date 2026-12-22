@@ -2,7 +2,8 @@
 //! callsite and method match endpoints in more than one selected repository.
 
 use super::{Basis, Diagram, DiagramLink, Site, repository_id};
-use crate::{engine::RepositoryState, operations::transport_contracts::http_contracts};
+use crate::engine::RepositoryState;
+use crate::operations::transport_contracts::http_contracts;
 use blazingly_json::json;
 use std::collections::BTreeMap;
 use weavatrix_graph::NodeKind;
