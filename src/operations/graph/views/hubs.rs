@@ -74,7 +74,9 @@ fn hub_candidate(node: &weavatrix_graph::Node) -> bool {
 }
 
 fn ends_with_ignore(path: &str, suffix: &str) -> bool {
-    path.len() >= suffix.len() && path[path.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+    // Compared as bytes: the cut may fall inside a multi-byte letter of the path.
+    path.len() >= suffix.len()
+        && path.as_bytes()[path.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
 }
 
 /// Whether a node is shown under the caller's include flags, memoised per slot.
@@ -137,4 +139,18 @@ fn outside_files(
         files.insert(span.file.as_str());
     }
     files.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ends_with_ignore;
+
+    /// The cut `len - suffix` fell inside a Cyrillic letter and aborted
+    /// `god_nodes` on a repository with such a file name or label.
+    #[test]
+    fn a_stylesheet_suffix_is_compared_inside_multi_byte_text() {
+        assert!(!ends_with_ignore("запись.rs", ".css"));
+        assert!(!ends_with_ignore("план…", ".css"));
+        assert!(ends_with_ignore("стили/тема.CSS", ".css"));
+    }
 }

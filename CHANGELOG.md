@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Stop `god_nodes` from aborting on non-ASCII file names: the stylesheet suffix
+  is compared as bytes. YAML parse diagnostics and the Xcode target window no
+  longer split a multi-byte letter either.
 - Fit `change_impact` token budgets by dropping Git and documentation rows
   first, finding the dependents that fit by bisection instead of a quadratic
   trim, and giving the room left over back to changed files and unresolved

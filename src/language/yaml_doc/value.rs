@@ -93,8 +93,15 @@ fn collect_strings<'a>(node: &'a Node, out: &mut Vec<&'a Scalar>) {
 }
 
 pub(crate) fn span_for(path: &str, raw: &str, start: usize, end: usize) -> SourceSpan {
-    let start = start.min(raw.len());
-    let end = end.max(start + usize::from(start == end)).min(raw.len());
+    // A span covers whole letters: "one byte from here" may land inside one.
+    let mut start = start.min(raw.len());
+    while !raw.is_char_boundary(start) {
+        start -= 1;
+    }
+    let mut end = end.max(start + usize::from(start == end)).min(raw.len());
+    while !raw.is_char_boundary(end) {
+        end += 1;
+    }
     SourceSpan {
         file: path.to_owned(),
         start: position(raw, start),

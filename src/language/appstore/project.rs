@@ -44,7 +44,13 @@ fn targets(text: &str) -> Vec<&str> {
         let end = body
             .find("\n\t\t};")
             .or_else(|| body.find("\n};"))
-            .unwrap_or(body.len().min(4000));
+            .unwrap_or_else(|| {
+                let mut cut = body.len().min(4000);
+                while !body.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                cut
+            });
         windows.push(&body[..end]);
         rest = &body[end..];
     }
@@ -89,4 +95,18 @@ fn bundle_ids(text: &str) -> Vec<String> {
         rest = &rest[at + marker.len()..];
     }
     ids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::targets;
+
+    /// An unterminated target is cut at a byte budget, which may not split a letter.
+    #[test]
+    fn a_long_unterminated_target_is_cut_between_multi_byte_letters() {
+        let text = format!("isa = PBXNativeTargetx{}", "я".repeat(3000));
+        let windows = targets(&text);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].len(), 3999);
+    }
 }

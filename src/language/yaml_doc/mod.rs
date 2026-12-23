@@ -160,4 +160,16 @@ meta: {name: x, tags: [a, b], url: http://h:1/p}\nnone: {}\n";
             Some("custom")
         );
     }
+
+    /// A diagnostic covers one byte from where parsing stopped; a Cyrillic
+    /// letter there is two bytes wide and used to abort the process.
+    #[test]
+    fn a_parse_failure_on_a_multi_byte_letter_is_reported() {
+        let error = parse("broken.yml", "ключ: [\"a\" ы]\n").unwrap_err();
+        assert!(
+            error.message.starts_with("broken.yml:1:"),
+            "{}",
+            error.message
+        );
+    }
 }
